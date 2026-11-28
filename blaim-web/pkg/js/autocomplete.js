@@ -35,7 +35,16 @@ function autocomplete(input, optionList, idInput, avatarImg, data, filter, maxOp
         const filteredOptions = data.filter(it => filter(it, value));
 
         if (filteredOptions.length < maxOptions) {
-            optionList.innerHTML = filteredOptions.map(member => member.rendered(idx)).join("");
+            optionList.replaceChildren(...filteredOptions.map(option => {
+                const optionElement = document.createElement("li");
+                if (option.labelHtml !== undefined) {
+                    optionElement.innerHTML = option.labelHtml;
+                } else {
+                    optionElement.textContent = option.label;
+                }
+                optionElement.addEventListener("click", event => assignInput(event, option.data, idx));
+                return optionElement;
+            }));
         }
     });
 }

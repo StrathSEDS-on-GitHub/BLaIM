@@ -85,7 +85,7 @@ macro_rules! closure {
 {% import "macros.html" as macros %}
 {% if children.len() > 0 %}
    <item-name> 
-        <a href="/item/{{ item.item.name }}/{{ item.item.id }}">
+        <a href="/item/{{ item.item.name | urlencode_strict }}/{{ item.item.id }}">
             <i class="fa fa-archive" aria-hidden="true"></i>
             {% if item.present %}
                 {{ item.item.name }}
@@ -96,12 +96,12 @@ macro_rules! closure {
     </item-name>
 <ul>
     {% for item in children %}
-            <li> {{ item.render()? }} </li>
+            <li> {{ item.render()? | safe }} </li>
     {% endfor %}
 </ul>
 {% else %}
    <item-name> 
-        <a href="/item/{{ item.item.name }}/{{ item.item.id }}">
+        <a href="/item/{{ item.item.name | urlencode_strict }}/{{ item.item.id }}">
             {% if item.present %}
                 <i class="fa fa-check-circle" title="Within box" aria-hidden="true"></i>
                 {{ item.item.name }} 
@@ -113,8 +113,7 @@ macro_rules! closure {
     </item-name>
 {% endif %}
 "#,
-    ext = "html",
-    escape = ""
+    ext = "html"
 )]
 pub struct ItemTreeTemplate {
     pub item: ItemTreeNode,
@@ -136,7 +135,7 @@ impl From<&ItemTree> for ItemTreeTemplate {
 {% import "macros.html" as macros %}
 {% if tree.children.len() > 0 %}
    <item-name data-tree-depth="{{ tree.item.associated.1 }}"> 
-        <a href="/item/{{ tree.item.item.name }}/{{ tree.item.item.id }}">
+        <a href="/item/{{ tree.item.item.name | urlencode_strict }}/{{ tree.item.item.id }}">
             <i class="fa fa-archive" aria-hidden="true"></i>
             {% if tree.item.present %}
                 {{ tree.item.item.name }}
@@ -148,12 +147,12 @@ impl From<&ItemTree> for ItemTreeTemplate {
     {% call macros::show_owner(tree.item.associated.0) %}
 <ul>
     {% for child in tree.children %}
-            <li> {{ ItemTreeOwnedTemplate::new(child).render()? }} </li>
+            <li> {{ ItemTreeOwnedTemplate::new(child).render()? | safe }} </li>
     {% endfor %}
 </ul>
 {% else %}
    <item-name data-tree-depth="{{ tree.item.associated.1 }}"> 
-        <a href="/item/{{ tree.item.item.name }}/{{ tree.item.item.id }}">
+        <a href="/item/{{ tree.item.item.name | urlencode_strict }}/{{ tree.item.item.id }}">
             {% if tree.item.present %}
                 <i class="fa fa-check-circle" title="Within box" aria-hidden="true"></i>
                 {{ tree.item.item.name }} 
@@ -166,8 +165,7 @@ impl From<&ItemTree> for ItemTreeTemplate {
     {% call macros::show_owner(tree.item.associated.0) %}
 {% endif %}
 "#,
-    ext = "html",
-    escape = ""
+    ext = "html"
 )]
 pub struct ItemTreeOwnedTemplate {
     pub tree: ItemTreeImpl<(Option<Owner>, usize)>,
@@ -199,5 +197,62 @@ impl From<&ItemTreeOwned> for ItemTreeOwnedTemplate {
         ItemTreeOwnedTemplate {
             tree: ItemTreeImpl::from_iter(iter),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use blaim_db::{Item, Member};
+
+    const SCRIPT_PAYLOAD: &str = "<script>alert(1)</script>";
+
+    fn malicious_item(id: i32) -> Item {
+        Item {
+            id,
+            name: format!("\"onmouseover=\"alert({id}){SCRIPT_PAYLOAD}"),
+            strid: format!("item{id}"),
+        }
+    }
+
+    fn assert_escaped(rendered: &str) {
+        assert!(!rendered.contains("<script>"), "{rendered}");
+        assert!(!rendered.contains("\"onmouseover"), "{rendered}");
+        assert!(rendered.contains("&#60;script&#62;"), "{rendered}");
+        assert!(!rendered.contains("&#38;#60;"), "nested render double-escaped: {rendered}");
+        assert!(!rendered.contains("&#60;li&#62;"), "nested render double-escaped: {rendered}");
+    }
+
+    #[test]
+    fn item_tree_escapes_item_names() {
+        let mut tree = ItemTree::new(malicious_item(1), true);
+        tree.children.push(ItemTree::new(malicious_item(2), false));
+
+        let rendered = ItemTreeTemplate::from(&tree).render().unwrap();
+
+        assert_escaped(&rendered);
+        assert!(rendered.contains("<li>"), "{rendered}");
+    }
+
+    #[test]
+    fn owned_item_tree_escapes_item_names_and_owner_nicknames() {
+        let malicious_owner = Owner::Member(MemberOwner::Resolved(Member {
+            id: 1,
+            nick: Some(SCRIPT_PAYLOAD.to_owned()),
+            username: "user".to_owned(),
+            avatar: None,
+        }));
+        let mut tree: ItemTreeOwned =
+            ItemTreeImpl::new_associated(malicious_item(1), true, Some(malicious_owner.clone()));
+        tree.children.push(ItemTreeImpl::new_associated(
+            malicious_item(2),
+            false,
+            Some(malicious_owner),
+        ));
+
+        let rendered = ItemTreeOwnedTemplate::from(&tree).render().unwrap();
+
+        assert_escaped(&rendered);
+        assert!(rendered.contains("<li>"), "{rendered}");
     }
 }

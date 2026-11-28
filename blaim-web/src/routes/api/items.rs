@@ -8,7 +8,6 @@ use reqwest::header;
 
 use crate::{AppState, BlaimError};
 
-use askama::filters;
 use blaim_db::Item;
 
 #[derive(Template)]
@@ -30,4 +29,32 @@ pub async fn list_items(State(state): State<AppState>) -> Result<impl IntoRespon
         (rendered),
     )
         .into_response())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn items_js_contains_no_raw_markup() {
+        let all_items = vec![Item {
+            id: 1,
+            name: "<script>alert(1)</script>`${alert(2)}`'".to_owned(),
+            strid: "<img src=x onerror=alert(3)>".to_owned(),
+        }];
+        let rendered = ItemsTemplate {
+            all_items: all_items.clone(),
+        }
+        .render()
+        .unwrap();
+
+        assert!(!rendered.contains('<'), "{rendered}");
+        let items_json = rendered
+            .split_once("const ITEMS = ")
+            .and_then(|(_, rest)| rest.split_once(".map("))
+            .map(|(json, _)| json)
+            .unwrap();
+        let parsed: Vec<Item> = serde_json::from_str(items_json).unwrap();
+        assert_eq!(parsed, all_items);
+    }
 }
