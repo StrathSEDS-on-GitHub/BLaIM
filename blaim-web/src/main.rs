@@ -22,8 +22,13 @@ pub struct AppState {
 
 #[tokio::main]
 async fn main() -> color_eyre::Result<()> {
+    let max_log_level = if cfg!(debug_assertions) {
+        tracing::Level::DEBUG
+    } else {
+        tracing::Level::INFO
+    };
     tracing_subscriber::fmt()
-        .with_max_level(tracing::Level::DEBUG)
+        .with_max_level(max_log_level)
         .init();
 
     let db_url = std::env::var("DATABASE_URL").wrap_err("DATABASE_URL not set")?;

@@ -24,14 +24,7 @@ pub async fn authorize(
     State(app_state): State<AppState>,
     Query(AuthorizeQuery { code, state }): Query<AuthorizeQuery>,
 ) -> Result<Response, BlaimError> {
-    info!(
-        "Received OAuth callback with code: {}, state: {}",
-        code, state
-    );
-    info!(
-        "Session data: {:?}",
-        session.get::<BlaimSession>("session").await
-    );
+    info!("Received OAuth callback");
 
     let Some(BlaimSession::Challenged {
         at,
@@ -61,12 +54,15 @@ pub async fn authorize(
             askama::filters::urlencode_strict(OAUTH_REDIRECT_URI).unwrap()
         )).send().await?.json::<serde_json::Value>().await?;
 
-    info!("Discord token response: {:?}", response);
-
     let access_token = response
         .get("access_token")
         .and_then(|v| v.as_str())
-        .ok_or_else(|| eyre!("Failed to get access token from Discord response"))?;
+        .ok_or_else(|| {
+            eyre!(
+                "Failed to get access token from Discord response (error: {:?})",
+                response.get("error")
+            )
+        })?;
 
     // Get the user's snowflake
     let response = Client::new()
@@ -92,6 +88,7 @@ pub async fn authorize(
         );
     };
 
+    session.cycle_id().await?;
     session
         .insert("session", BlaimSession::Authenticated { member })
         .await?;
