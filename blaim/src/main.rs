@@ -1,4 +1,3 @@
-#![feature(iter_partition_in_place)]
 #![feature(closure_lifetime_binder)]
 
 use std::env;
