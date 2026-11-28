@@ -748,17 +748,14 @@ pub async fn get_itemtree_roots(
 ) -> color_eyre::Result<Vec<(Option<String>, Item)>> {
     Ok(sqlx::query_as(
         "SELECT b.to_user, i.id, i.strid, i.name
-            FROM borrow b
-            JOIN (
-                SELECT item_id, MAX(ordering) AS max_ordering
-                FROM borrow GROUP BY item_id
-            ) AS max_orders
-            ON b.item_id = max_orders.item_id 
-            LEFT JOIN meta m ON b.item_id = m.child
-            RIGHT JOIN items i ON b.item_id = i.id
-            WHERE (b.ordering = max_orders.max_ordering 
-                OR max_orders.max_ordering IS NULL) 
-                AND (m.parent IS NULL OR m.present IS FALSE);",
+            FROM items i
+            LEFT JOIN (
+                SELECT DISTINCT ON (item_id) item_id, to_user
+                FROM borrow
+                ORDER BY item_id, ordering DESC
+            ) AS b ON b.item_id = i.id
+            LEFT JOIN meta m ON m.child = i.id
+            WHERE m.parent IS NULL OR m.present IS FALSE;",
     )
     .fetch_all(&mut *connection)
     .await?
