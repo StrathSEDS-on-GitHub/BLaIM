@@ -32,8 +32,9 @@ pub async fn give_item(
         return Ok((StatusCode::NOT_FOUND, Html("Unknown item id".to_string())));
     };
 
-    let updates =
-        blaim_db::borrow_item(&mut *state.pool.acquire().await?, &item, &to.db_string()).await?;
+    let mut transaction = state.pool.begin().await?;
+    let updates = blaim_db::borrow_item(&mut *transaction, &item, &to.db_string()).await?;
+    transaction.commit().await?;
 
     query_item(
         Some(updates),
