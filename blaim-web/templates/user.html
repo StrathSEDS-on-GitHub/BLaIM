@@ -33,7 +33,7 @@
 <script>
     // URL is /user/<username>/id
     const canonical_name = "{{ owner.to_string() }}";
-    const user_id = "{{ owner.db_string() }}";
+    const user_id = "{{ owner.db_string() }}".trimEnd();
     const new_url = `/user/${encodeURIComponent(canonical_name)}/${encodeURIComponent(user_id)}`;
     window.history.replaceState(null, '', new_url);
 </script>

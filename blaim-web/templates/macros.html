@@ -3,7 +3,7 @@
 {% match arg %}
 {% when Some(Owner::Location(loc)) %}
 <avatar-container>
-    <img src="/pkg/storage.svg"> <a href="/user/{{loc.name | urlencode}}/loc:{{loc.id}}">{{loc.name}}</a>
+    <img src="/pkg/storage.svg"> <a href="/user/{{loc.name | urlencode}}/loc:{{loc.strid}}">{{loc.name}}</a>
 </avatar-container>
 {% when Some(Owner::Member(MemberOwner::Resolved(x))) %}
 {% let avatar_url %}
